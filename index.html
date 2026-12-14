@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>L'Atelier des Maths - Jeu d'Arcade du Lutin</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts pour le style rétro arcade et une excellente lisibilité -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+
+    <style>
+        /* Polices personnalisées */
+        .font-arcade {
+            font-family: 'Press Start 2P', monospace;
+        }
+        .font-game {
+            font-family: 'Fredoka', sans-serif;
+        }
+
+        /* Fond général festif et sombre pour faire ressortir la borne d'arcade */
+        body {
+            background: radial-gradient(circle at top, #1e293b 0%, #0f172a 70%, #090d16 100%);
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* Bordure style sucre d'orge rétro */
+        .candy-cane-border {
+            border: 6px solid transparent;
+            background:
+                linear-gradient(#1e1b2e, #1e1b2e) padding-box,
+                repeating-linear-gradient(
+                    -45deg,
+                    #ef4444 0px,
+                    #ef4444 12px,
+                    #ffffff 12px,
+                    #ffffff 24px,
+                    #16a34a 24px,
+                    #16a34a 36px,
+                    #ffffff 36px,
+                    #ffffff 48px
+                ) border-box;
+        }
+
+        /* Boutons arcade avec effet 3D pressable */
+        .btn-arcade {
+            transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.55);
+        }
+        .btn-arcade:hover {
+            filter: brightness(1.1);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.55);
+        }
+        .btn-arcade:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+        }
+
+        /* Animation néon pour le nombre cible */
+        @keyframes pulseGlow {
+            0%, 100% {
+                text-shadow: 0 0 8px rgba(250, 204, 21, 0.8), 0 0 18px rgba(234, 179, 8, 0.5);
+            }
+            50% {
+                text-shadow: 0 0 14px rgba(250, 204, 21, 1), 0 0 28px rgba(245, 158, 11, 0.8);
+            }
+        }
+        .target-glow {
+            animation: pulseGlow 1.8s infinite ease-in-out;
+        }
+
+        /* Effet léger de lignes CRT sur le canvas */
+        .crt-overlay {
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%,
+                rgba(0, 0, 0, 0.14) 50%
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+        }
+
+        /* Canvas curseur personnalisé en jeu */
+        #gameCanvas.playing-mode {
+            cursor: none;
+        }
+
+        /* Barre de défilement personnalisée pour la sélection de niveaux */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e1b2e;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #ef4444;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-2 sm:p-4 text-white font-game">
+
+    <!-- BARRE SUPÉRIEURE : HUD & BOUTON REVENIR AU DÉBUT -->
+    <header class="w-full max-w-5xl bg-slate-900/90 border-2 border-amber-400/60 rounded-2xl px-3 py-2.5 sm:px-5 sm:py-3 shadow-xl flex flex-wrap items-center justify-between gap-2 z-20">
+        <!-- Titre & Niveau actuel -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <span class="text-2xl sm:text-3xl" aria-hidden="true">🧝</span>
+            <div>
+                <h1 class="font-arcade text-xs sm:text-sm md:text-base text-amber-400 tracking-wide">
+                    L'ATELIER DES MATHS
+                </h1>
+                <p id="hudLevelLabel" class="text-xs sm:text-sm text-emerald-300 font-semibold">
+                    Niveau 1 : Apprenti Lutin
+                </p>
+            </div>
+        </div>
+
+        <!-- Compteurs : Score, Vies, Record -->
+        <div class="flex items-center gap-3 sm:gap-5 bg-slate-950/80 px-3 py-1.5 rounded-xl border border-slate-700">
+            <div class="text-center">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">Score</div>
+                <div id="hudScore" class="font-arcade text-xs sm:text-sm text-amber-300">0</div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">Vies</div>
+                <div id="hudLives" class="text-sm sm:text-base tracking-widest" aria-label="Vies restantes">❤️❤️❤️</div>
+            </div>
+            <div class="hidden md:block h-6 w-px bg-slate-700"></div>
+            <div class="hidden md:block text-center">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">Record</div>
+                <div id="hudHighScore" class="font-arcade text-xs sm:text-sm text-cyan-300">0</div>
+            </div>
+        </div>
+
+        <!-- Boutons d'action obligatoires : Son + Revenir au début -->
+        <div class="flex items-center gap-2">
+            <button id="btnToggleSound" type="button"
+                class="btn-arcade bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-xl text-xs sm:text-sm font-bold border border-slate-500 flex items-center gap-1"
+                title="Activer ou couper le son">
+                <span id="soundIcon">🔊</span>
+            </button>
+            <button id="btnBackToStart" type="button"
+                class="btn-arcade bg-red-600 hover:bg-red-500 text-white px-3 py-2 sm:px-4 sm:py-2 rounded-xl text-xs sm:text-sm font-bold border border-red-300 flex items-center gap-1.5">
+                <span>🏠</span>
+                <span>Revenir au début</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ZONE CENTRALE : NOMBRE CIBLE + ÉCRAN DE JEU -->
+    <main class="w-full max-w-5xl flex-1 flex flex-col items-center justify-center my-2 sm:my-3">
+        
+        <!-- Bandeau du Nombre Cible (Visible pendant la partie) -->
+        <div id="targetBanner" class="w-full bg-gradient-to-r from-red-800 via-red-700 to-red-800 border-2 border-amber-300 rounded-2xl px-4 py-2 mb-2 shadow-lg flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs sm:text-sm text-amber-100">
+                <span class="text-lg">🎯</span>
+                <span class="hidden sm:inline">Vise le cadeau égal à :</span>
+                <span class="sm:hidden">Cible :</span>
+            </div>
+            
+            <div class="bg-slate-950/90 border-2 border-amber-400 rounded-xl px-5 py-1.5 shadow-inner">
+                <span class="font-arcade text-base sm:text-xl md:text-2xl text-amber-300 target-glow">
+                    Cible : <span id="targetNumberDisplay">10</span>
+                </span>
+            </div>
+
+            <div class="text-xs sm:text-sm text-emerald-200 font-semibold flex items-center gap-1.5">
+                <span>🖱️ Clic droit</span>
+                <span class="hidden md:inline text-amber-200/80">(ou Pavé tactile / Espace)</span>
+            </div>
+        </div>
+
+        <!-- Conteneur du Canvas et des Écrans Superposés -->
+        <div id="canvasWrapper" class="relative w-full h-[58vh] min-h-[380px] max-h-[620px] candy-cane-border rounded-2xl overflow-hidden shadow-2xl bg-slate-950">
+            
+            <!-- Canvas principal du jeu -->
+            <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+            
+            <!-- Effet scanlines rétro subtil -->
+            <div class="crt-overlay absolute inset-0"></div>
+
+            <!-- ÉCRAN D'ACCUEIL & SÉLECTION DES 10 NIVEAUX -->
+            <div id="startScreen" class="absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-between p-3 sm:p-5 overflow-y-auto z-10">
+                <div class="text-center max-w-2xl">
+                    <div class="inline-block bg-red-600/90 border border-amber-300 text-amber-200 text-[10px] sm:text-xs font-arcade px-3 py-1 rounded-full mb-2">
+                        🎄 ÉDITION ARCADE DU PÔLE NORD 🎄
+                    </div>
+                    <h2 class="font-arcade text-lg sm:text-2xl md:text-3xl text-amber-400 drop-shadow mb-2 leading-snug">
+                        L'ATELIER DES MATHS
+                    </h2>
+                    <p class="text-xs sm:text-sm md:text-base text-slate-200 leading-relaxed">
+                        Déplace ton lutin avec les <strong class="text-amber-300">flèches ◀ ▶</strong> ou la <strong class="text-amber-300">souris</strong> (il passe librement au travers des cadeaux).
+                        Place la cible sur le cadeau égal au <strong class="text-emerald-300">nombre cible</strong> en haut et appuie sur le
+                        <strong class="text-rose-300">bouton droit de la souris</strong> (ou le pavé tactile / clavier) pour lancer une boule magique !
+                    </p>
+                    <div class="mt-2 flex flex-wrap justify-center gap-2 text-xs text-slate-300">
+                        <span class="bg-emerald-900/70 border border-emerald-500/50 px-2.5 py-1 rounded-lg">✅ Bonne réponse : <strong>+100 pts</strong></span>
+                        <span class="bg-red-900/70 border border-red-500/50 px-2.5 py-1 rounded-lg">❌ Mauvais cadeau : <strong>-1 vie</strong></span>
+                        <span class="bg-amber-900/70 border border-amber-500/50 px-2.5 py-1 rounded-lg">⚡ Vitesse progressive</span>
+                    </div>
+                </div>
+
+                <!-- Grille des 10 Niveaux -->
+                <div class="w-full max-w-3xl my-3">
+                    <h3 class="font-arcade text-xs sm:text-sm text-center text-cyan-300 mb-2.5">
+                        CHOISIS TON NIVEAU (1 À 10) :
+                    </h3>
+                    <div id="levelGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                        <!-- Généré dynamiquement par JavaScript -->
+                    </div>
+                </div>
+
+                <!-- Bouton Lancer la partie -->
+                <div class="flex flex-col items-center gap-1.5">
+                    <button id="btnStartGame" type="button"
+                        class="btn-arcade bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 text-slate-950 font-arcade text-sm sm:text-base px-8 py-3.5 rounded-2xl border-2 border-emerald-200 shadow-lg">
+                        ▶ JOUER AU NIVEAU <span id="selectedLevelBtnNum">1</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ÉCRAN DE FIN DE PARTIE (GAME OVER) -->
+            <div id="gameOverScreen" class="hidden absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center z-10">
+                <div class="bg-slate-900 border-4 border-red-500 rounded-3xl p-5 sm:p-8 max-w-md w-full shadow-2xl">
+                    <div class="text-4xl sm:text-5xl mb-2">🎁💥</div>
+                    <h2 class="font-arcade text-xl sm:text-2xl text-red-400 mb-2">PARTIE TERMINÉE !</h2>
+                    <p id="gameOverReason" class="text-sm sm:text-base text-slate-300 mb-4">
+                        Ton lutin n'a plus de vies dans l'atelier !
+                    </p>
+
+                    <div class="bg-slate-950 rounded-2xl p-4 border border-slate-700 mb-5 space-y-2">
+                        <div class="flex justify-between text-sm sm:text-base">
+                            <span class="text-slate-400">Score final :</span>
+                            <span id="finalScore" class="font-arcade text-amber-400">0</span>
+                        </div>
+                        <div class="flex justify-between text-sm sm:text-base">
+                            <span class="text-slate-400">Meilleur score :</span>
+                            <span id="finalHighScore" class="font-arcade text-cyan-300">0</span>
+                        </div>
+                        <div class="flex justify-between text-sm sm:text-base">
+                            <span class="text-slate-400">Niveau atteint :</span>
+                            <span id="finalLevel" class="font-bold text-emerald-400">Niveau 1</span>
+                        </div>
+                        <div class="flex justify-between text-sm sm:text-base">
+                            <span class="text-slate-400">Cadeaux réussis :</span>
+                            <span id="finalHits" class="font-bold text-white">0</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                        <button id="btnPlayAgain" type="button"
+                            class="btn-arcade bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-5 py-3 rounded-xl border border-emerald-200 text-sm sm:text-base flex-1">
+                            🔄 Rejouer
+                        </button>
+                        <button id="btnGameOverHome" type="button"
+                            class="btn-arcade bg-red-600 hover:bg-red-500 text-white font-bold px-5 py-3 rounded-xl border border-red-300 text-sm sm:text-base flex-1">
+                            🏠 Revenir au début
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- BARRE INFÉRIEURE : CONTRÔLES TACTILES & RAPPEL DES TOUCHES -->
+    <footer class="w-full max-w-5xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-slate-300">
+        <!-- Contrôles tactiles pour mobile / tablette -->
+        <div class="flex sm:hidden w-full justify-between gap-2">
+            <button id="touchLeft" type="button" class="btn-arcade flex-1 bg-slate-800 border border-slate-600 py-3 rounded-xl font-arcade text-base active:bg-slate-700">
+                ◀
+            </button>
+            <button id="touchFire" type="button" class="btn-arcade flex-[2] bg-amber-500 text-slate-950 border border-amber-200 py-3 rounded-xl font-arcade text-xs">
+                ❄️ LANCER
+            </button>
+            <button id="touchRight" type="button" class="btn-arcade flex-1 bg-slate-800 border border-slate-600 py-3 rounded-xl font-arcade text-base active:bg-slate-700">
+                ▶
+            </button>
+        </div>
+
+        <div class="hidden sm:flex items-center gap-4 bg-slate-900/80 border border-slate-800 px-4 py-2 rounded-xl w-full justify-between">
+            <span>⌨️ <strong>Flèches ◀ ▶</strong> ou <strong>Souris</strong> : Déplacer le lutin</span>
+            <span>🎯 <strong>Cible sur le cadeau</strong> + <strong>Clic Droit / Pavé / Espace</strong> : Lancer la boule</span>
+            <span>⭐ <strong>+100 pts</strong> par bonne réponse</span>
+        </div>
+    </footer>
+
+    <script>
+        /**
+         * ============================================================================
+         * L'ATELIER DES MATHS - MOTEUR DE JEU D'ARCADE RÉTRO
+         * ============================================================================
+         * Fonctionnalités :
+         * - Décor animé de l'atelier du Père Noël (fenêtres enneigées, guirlandes,
+         *   étagères de jouets, poutres en bois, tapis roulant).
+         * - Lutin animé contrôlable aux flèches du clavier et à la souris.
+         * - Le lutin passe librement au travers des cadeaux sans collision directe.
+         * - Viseur (cible) mobile : clic droit, pavé tactile ou clavier lance une
+         *   boule magique depuis le lutin vers le cadeau visé pour le faire exploser.
+         * - 10 niveaux de difficulté progressive + accélération selon le score.
+         * - Effets sonores rétro générés via Web Audio API (sans fichiers externes).
+         */
+
+        // ============================================================================
+        // 1. SYNTHÉTISEUR AUDIO RÉTRO (WEB AUDIO API)
+        // ============================================================================
+        class RetroSoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playTone(freq, type, duration, startTimeOffset = 0, volume = 0.15, slideToFreq = null) {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime + startTimeOffset;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideToFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(slideToFreq, now + duration);
+                }
+
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + duration);
+            }
+
+            // Son de lancer de balle par le lutin
+            playThrow() {
+                this.playTone(420, 'triangle', 0.12, 0, 0.14, 780);
+            }
+
+            // Son de bonne réponse (+100 pts)
+            playSuccess() {
+                this.playTone(523.25, 'square', 0.10, 0.00, 0.13); // Do5
+                this.playTone(659.25, 'square', 0.10, 0.08, 0.13); // Mi5
+                this.playTone(783.99, 'square', 0.12, 0.16, 0.13); // Sol5
+                this.playTone(1046.50, 'square', 0.22, 0.24, 0.15); // Do6
+            }
+
+            // Son d'erreur (-1 vie)
+            playError() {
+                this.playTone(220, 'sawtooth', 0.18, 0.00, 0.18, 150);
+                this.playTone(155, 'sawtooth', 0.28, 0.15, 0.18, 95);
+            }
+
+            // Son de passage au niveau supérieur
+            playLevelUp() {
+                const notes = [440, 554.37, 659.25, 880, 659.25, 880];
+                notes.forEach((n, idx) => {
+                    this.playTone(n, 'square', 0.11, idx * 0.09, 0.13);
+                });
+            }
+
+            // Son de Game Over
+            playGameOver() {
+                const notes = [392, 349.23, 329.63, 261.63];
+                notes.forEach((n, idx) => {
+                    this.playTone(n, 'triangle', 0.25, idx * 0.22, 0.18);
+                });
+            }
+        }
+
+        // ============================================================================
+        // 2. CONFIGURATION DES 10 NIVEAUX & GÉNÉRATEUR DE CALCUL MENTAL
+        // ============================================================================
+        const LEVELS = [
+            { id: 1,  name: "Apprenti Lutin",        desc: "Additions (1 à 10)",         baseSpeed: 62,  spawnInterval: 2.3 },
+            { id: 2,  name: "Atelier des Jouets",    desc: "Additions jusqu'à 20",       baseSpeed: 72,  spawnInterval: 2.2 },
+            { id: 3,  name: "Tri des Rubans",        desc: "Soustractions simples",      baseSpeed: 80,  spawnInterval: 2.1 },
+            { id: 4,  name: "Emballage Express",     desc: "Additions & Soustractions",  baseSpeed: 88,  spawnInterval: 2.0 },
+            { id: 5,  name: "Tables de 2, 5 et 10",  desc: "Multiplications faciles",    baseSpeed: 96,  spawnInterval: 1.95 },
+            { id: 6,  name: "Tables des Rennes",     desc: "Multiplications (2 à 9)",    baseSpeed: 105, spawnInterval: 1.85 },
+            { id: 7,  name: "Calculs du Traîneau",   desc: "Grands + et - (ex: 50-16)",  baseSpeed: 114, spawnInterval: 1.8 },
+            { id: 8,  name: "Magie de Minuit",       desc: "Mélange +, - et ×",          baseSpeed: 124, spawnInterval: 1.75 },
+            { id: 9,  name: "Maître des Étoiles",    desc: "Divisions & Multiplications",baseSpeed: 134, spawnInterval: 1.7 },
+            { id: 10, name: "Grand Chef Pôle Nord",  desc: "Défi ultime (+, -, ×, ÷)",   baseSpeed: 146, spawnInterval: 1.6 }
+        ];
+
+        class MathProblemGenerator {
+            static randInt(min, max) {
+                return Math.floor(Math.random() * (max - min + 1)) + min;
+            }
+
+            /**
+             * Génère une expression mathématique { text, answer } adaptée au niveau (1 à 10)
+             */
+            static generateForLevel(levelNum) {
+                const lvl = Math.max(1, Math.min(10, levelNum));
+                let a, b, answer, text;
+
+                switch (lvl) {
+                    case 1: // Additions très simples (1 à 10)
+                        a = this.randInt(1, 6);
+                        b = this.randInt(1, 6);
+                        answer = a + b;
+                        text = `${a} + ${b}`;
+                        break;
+
+                    case 2: // Additions jusqu'à 20
+                        a = this.randInt(4, 12);
+                        b = this.randInt(3, 10);
+                        answer = a + b;
+                        text = `${a} + ${b}`;
+                        break;
+
+                    case 3: // Soustractions simples
+                        answer = this.randInt(2, 12);
+                        b = this.randInt(2, 9);
+                        a = answer + b;
+                        text = `${a} - ${b}`;
+                        break;
+
+                    case 4: // Additions et soustractions jusqu'à 30
+                        if (Math.random() < 0.5) {
+                            a = this.randInt(8, 19);
+                            b = this.randInt(4, 12);
+                            answer = a + b;
+                            text = `${a} + ${b}`;
+                        } else {
+                            answer = this.randInt(5, 18);
+                            b = this.randInt(3, 12);
+                            a = answer + b;
+                            text = `${a} - ${b}`;
+                        }
+                        break;
+
+                    case 5: { // Tables de 2, 5 et 10
+                        const easyTables = [2, 5, 10];
+                        a = easyTables[this.randInt(0, easyTables.length - 1)];
+                        b = this.randInt(2, 10);
+                        if (Math.random() < 0.5) [a, b] = [b, a];
+                        answer = a * b;
+                        text = `${a} × ${b}`;
+                        break;
+                    }
+
+                    case 6: // Multiplications classiques (tables 2 à 9)
+                        a = this.randInt(3, 9);
+                        b = this.randInt(3, 9);
+                        answer = a * b;
+                        text = `${a} × ${b}`;
+                        break;
+
+                    case 7: // Additions et soustractions à deux chiffres (ex: 24 + 19, 50 - 16)
+                        if (Math.random() < 0.5) {
+                            a = this.randInt(15, 38);
+                            b = this.randInt(11, 29);
+                            answer = a + b;
+                            text = `${a} + ${b}`;
+                        } else {
+                            answer = this.randInt(14, 42);
+                            b = this.randInt(11, 26);
+                            a = answer + b;
+                            text = `${a} - ${b}`;
+                        }
+                        break;
+
+                    case 8: { // Mélange +, -, ×
+                        const op8 = this.randInt(1, 3);
+                        if (op8 === 1) {
+                            a = this.randInt(4, 9);
+                            b = this.randInt(4, 9);
+                            answer = a * b;
+                            text = `${a} × ${b}`;
+                        } else if (op8 === 2) {
+                            a = this.randInt(18, 45);
+                            b = this.randInt(12, 35);
+                            answer = a + b;
+                            text = `${a} + ${b}`;
+                        } else {
+                            answer = this.randInt(15, 45);
+                            b = this.randInt(12, 28);
+                            a = answer + b;
+                            text = `${a} - ${b}`;
+                        }
+                        break;
+                    }
+
+                    case 9: // Divisions exactes et multiplications
+                        if (Math.random() < 0.55) {
+                            b = this.randInt(3, 9);
+                            answer = this.randInt(3, 10);
+                            a = b * answer;
+                            text = `${a} ÷ ${b}`;
+                        } else {
+                            a = this.randInt(6, 12);
+                            b = this.randInt(4, 9);
+                            answer = a * b;
+                            text = `${a} × ${b}`;
+                        }
+                        break;
+
+                    case 10: // Grand Chef du Pôle Nord : tout mélangé + plus grand
+                    default: {
+                        const op10 = this.randInt(1, 4);
+                        if (op10 === 1) {
+                            a = this.randInt(6, 12);
+                            b = this.randInt(6, 12);
+                            answer = a * b;
+                            text = `${a} × ${b}`;
+                        } else if (op10 === 2) {
+                            b = this.randInt(4, 11);
+                            answer = this.randInt(4, 12);
+                            a = b * answer;
+                            text = `${a} ÷ ${b}`;
+                        } else if (op10 === 3) {
+                            a = this.randInt(25, 65);
+                            b = this.randInt(18, 45);
+                            answer = a + b;
+                            text = `${a} + ${b}`;
+                        } else {
+                            answer = this.randInt(22, 65);
+                            b = this.randInt(15, 39);
+                            a = answer + b;
+                            text = `${a} - ${b}`;
+                        }
+                        break;
+                    }
+                }
+
+                return { text, answer };
+            }
+
+            /**
+             * Génère une expression qui donne OBLIGATOIREMENT la valeur `targetValue`
+             */
+            static generateMatchingTarget(levelNum, targetValue) {
+                for (let attempt = 0; attempt < 60; attempt++) {
+                    const candidate = this.generateForLevel(levelNum);
+                    if (candidate.answer === targetValue) {
+                        return candidate;
+                    }
+                }
+
+                const divisors = [];
+                for (let d = 2; d <= 12; d++) {
+                    if (targetValue % d === 0 && targetValue / d >= 2 && targetValue / d <= 12) {
+                        divisors.push(d);
+                    }
+                }
+
+                if (levelNum >= 5 && divisors.length > 0 && Math.random() < 0.65) {
+                    const d = divisors[this.randInt(0, divisors.length - 1)];
+                    return { text: `${d} × ${targetValue / d}`, answer: targetValue };
+                }
+
+                if (levelNum >= 9 && targetValue <= 12 && Math.random() < 0.5) {
+                    const mult = this.randInt(3, 9);
+                    return { text: `${targetValue * mult} ÷ ${mult}`, answer: targetValue };
+                }
+
+                if (levelNum >= 3 && Math.random() < 0.5) {
+                    const b = this.randInt(2, Math.max(4, Math.min(25, targetValue)));
+                    return { text: `${targetValue + b} - ${b}`, answer: targetValue };
+                }
+
+                const split = this.randInt(1, Math.max(1, targetValue - 1));
+                return { text: `${split} + ${targetValue - split}`, answer: targetValue };
+            }
+
+            /**
+             * Génère un distracteur dont le résultat est DIFFÉRENT de `forbiddenTarget`
+             */
+            static generateDistractor(levelNum, forbiddenTarget) {
+                for (let attempt = 0; attempt < 40; attempt++) {
+                    const candidate = this.generateForLevel(levelNum);
+                    if (candidate.answer !== forbiddenTarget) {
+                        return candidate;
+                    }
+                }
+                const offset = Math.random() < 0.5 ? 1 : -1;
+                const val = Math.max(1, forbiddenTarget + offset * this.randInt(1, 4));
+                return this.generateMatchingTarget(Math.min(levelNum, 4), val);
+            }
+        }
+
+        // ============================================================================
+        // 3. PALETTES VISUELLES DES CADEAUX
+        // ============================================================================
+        const GIFT_THEMES = [
+            { box: '#dc2626', boxDark: '#991b1b', ribbon: '#facc15', ribbonDark: '#ca8a04' }, // Rouge & Or
+            { box: '#16a34a', boxDark: '#166534', ribbon: '#ef4444', ribbonDark: '#b91c1c' }, // Vert & Rouge
+            { box: '#2563eb', boxDark: '#1e40af', ribbon: '#f8fafc', ribbonDark: '#cbd5e1' }, // Bleu & Argent
+            { box: '#9333ea', boxDark: '#6b21a8', ribbon: '#fde047', ribbonDark: '#eab308' }, // Violet & Or
+            { box: '#ea580c', boxDark: '#9a3412', ribbon: '#34d399', ribbonDark: '#059669' }  // Orange & Émeraude
+        ];
+
+        // ============================================================================
+        // 4. CLASSE PRINCIPALE DU JEU
+        // ============================================================================
+        class SantasMathWorkshopGame {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.sound = new RetroSoundEngine();
+
+                // État global
+                this.state = 'MENU'; // 'MENU' | 'PLAYING' | 'GAMEOVER'
+                this.selectedStartLevel = 1;
+                this.currentLevel = 1;
+                this.score = 0;
+                this.highScore = parseInt(localStorage.getItem('atelierMathsHighScore') || '0', 10);
+                this.lives = 3;
+                this.maxLives = 3;
+                this.giftsSolved = 0;
+                this.targetNumber = 10;
+
+                // Dimensions logiques du canvas
+                this.width = 960;
+                this.height = 540;
+
+                // Lutin (joueur)
+                this.elf = {
+                    x: 480,
+                    y: 470,
+                    width: 68,
+                    height: 82,
+                    speed: 540,
+                    targetX: null, // Utilisé si déplacement à la souris
+                    facing: 1,     // 1 = droite, -1 = gauche
+                    walkAnim: 0,
+                    throwAnim: 0,
+                    invulnTimer: 0
+                };
+
+                // Viseur (cible déplacée dans l'écran)
+                this.crosshair = {
+                    x: 480,
+                    y: 250,
+                    hoveredGift: null,
+                    pulse: 0
+                };
+
+                // Entités actives
+                this.gifts = [];
+                this.projectiles = [];
+                this.particles = [];
+                this.floatingTexts = [];
+                this.snowflakes = [];
+
+                // Timers & effets
+                this.spawnTimer = 0;
+                this.screenShake = 0;
+                this.conveyorOffset = 0;
+                this.lightBlinkTimer = 0;
+                this.lastTime = 0;
+                this.lastThrowTimestamp = 0;
+
+                // Entrées clavier / tactile
+                this.keys = {
+                    left: false,
+                    right: false
+                };
+
+                // Initialisation de l'interface et du canvas
+                this.buildLevelGrid();
+                this.initSnowflakes();
+                this.resizeCanvas();
+                this.bindEvents();
+                this.updateHUD();
+
+                // Démarrer la boucle d'animation
+                this.lastTime = performance.now();
+                requestAnimationFrame((t) => this.loop(t));
+            }
+
+            // ========================================================================
+            // INITIALISATION UI & ÉVÉNEMENTS
+            // ========================================================================
+            buildLevelGrid() {
+                const grid = document.getElementById('levelGrid');
+                grid.innerHTML = '';
+
+                LEVELS.forEach((lvl) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.dataset.level = lvl.id;
+                    btn.className = `level-card btn-arcade text-left p-2.5 rounded-xl border-2 transition-all ${
+                        lvl.id === this.selectedStartLevel
+                            ? 'bg-amber-500/25 border-amber-400 text-white'
+                            : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:border-slate-500'
+                    }`;
+                    btn.innerHTML = `
+                        <div class="flex items-center justify-between mb-0.5">
+                            <span class="font-arcade text-[11px] text-amber-300">NIV.${lvl.id}</span>
+                            <span class="text-xs">${lvl.id <= 3 ? '⭐' : lvl.id <= 7 ? '⭐⭐' : '⭐⭐⭐'}</span>
+                        </div>
+                        <div class="font-bold text-xs text-white truncate">${lvl.name}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${lvl.desc}</div>
+                    `;
+                    btn.addEventListener('click', () => {
+                        this.sound.init();
+                        this.sound.playTone(580, 'triangle', 0.08, 0, 0.12);
+                        this.selectLevel(lvl.id);
+                    });
+                    grid.appendChild(btn);
+                });
+            }
+
+            selectLevel(levelId) {
+                this.selectedStartLevel = levelId;
+                document.getElementById('selectedLevelBtnNum').textContent = levelId;
+
+                document.querySelectorAll('.level-card').forEach((card) => {
+                    const id = parseInt(card.dataset.level, 10);
+                    if (id === levelId) {
+                        card.className = 'level-card btn-arcade text-left p-2.5 rounded-xl border-2 transition-all bg-amber-500/25 border-amber-400 text-white';
+                    } else {
+                        card.className = 'level-card btn-arcade text-left p-2.5 rounded-xl border-2 transition-all bg-slate-900/90 border-slate-700 text-slate-300 hover:border-slate-500';
+                    }
+                });
+            }
+
+            initSnowflakes() {
+                this.snowflakes = [];
+                for (let i = 0; i < 45; i++) {
+                    this.snowflakes.push({
+                        x: Math.random() * 960,
+                        y: Math.random() * 540,
+                        r: 1.5 + Math.random() * 2.5,
+                        speed: 18 + Math.random() * 35,
+                        drift: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            resizeCanvas() {
+                const wrapper = document.getElementById('canvasWrapper');
+                const rect = wrapper.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                this.width = Math.max(320, rect.width);
+                this.height = Math.max(320, rect.height);
+
+                this.canvas.width = Math.floor(this.width * dpr);
+                this.canvas.height = Math.floor(this.height * dpr);
+                this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // Repositionner le lutin sur le tapis roulant en bas
+                this.elf.y = this.height - 64;
+                this.elf.x = Math.max(45, Math.min(this.width - 45, this.elf.x));
+                this.crosshair.x = Math.max(20, Math.min(this.width - 20, this.crosshair.x));
+                this.crosshair.y = Math.max(20, Math.min(this.height - 40, this.crosshair.y));
+            }
+
+            getCanvasCoords(clientX, clientY) {
+                const rect = this.canvas.getBoundingClientRect();
+                return {
+                    x: Math.max(20, Math.min(this.width - 20, clientX - rect.left)),
+                    y: Math.max(20, Math.min(this.height - 30, clientY - rect.top))
+                };
+            }
+
+            bindEvents() {
+                window.addEventListener('resize', () => this.resizeCanvas());
+
+                // Empêcher le menu contextuel et lancer la boule au clic droit / pavé tactile
+                this.canvas.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    if (this.state !== 'PLAYING') return;
+                    const pos = this.getCanvasCoords(e.clientX, e.clientY);
+                    this.crosshair.x = pos.x;
+                    this.crosshair.y = pos.y;
+                    this.elf.targetX = pos.x;
+                    this.fireSnowballAt(pos.x, pos.y);
+                });
+
+                // Mouvement de la souris : déplace le lutin ET la cible
+                this.canvas.addEventListener('mousemove', (e) => {
+                    const pos = this.getCanvasCoords(e.clientX, e.clientY);
+                    this.crosshair.x = pos.x;
+                    this.crosshair.y = pos.y;
+                    if (this.state === 'PLAYING') {
+                        this.elf.targetX = pos.x;
+                    }
+                });
+
+                // Clic souris (bouton droit = 2, ou bouton gauche = 0 sur écran tactile / trackpad)
+                this.canvas.addEventListener('mousedown', (e) => {
+                    if (this.state !== 'PLAYING') return;
+                    if (e.button === 2 || e.button === 0) {
+                        e.preventDefault();
+                        const pos = this.getCanvasCoords(e.clientX, e.clientY);
+                        this.crosshair.x = pos.x;
+                        this.crosshair.y = pos.y;
+                        this.elf.targetX = pos.x;
+                        this.fireSnowballAt(pos.x, pos.y);
+                    }
+                });
+
+                // Touch sur le canvas (mobile/tablette) : vise et lance une boule
+                this.canvas.addEventListener('touchstart', (e) => {
+                    if (this.state !== 'PLAYING') return;
+                    if (e.touches.length > 0) {
+                        e.preventDefault();
+                        const touch = e.touches[0];
+                        const pos = this.getCanvasCoords(touch.clientX, touch.clientY);
+                        this.crosshair.x = pos.x;
+                        this.crosshair.y = pos.y;
+                        this.elf.targetX = pos.x;
+                        this.fireSnowballAt(pos.x, pos.y);
+                    }
+                }, { passive: false });
+
+                // Clavier : flèches gauche/droite + espace/entrée/flèche haut pour tirer
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                        this.keys.left = true;
+                        this.elf.targetX = null; // Le clavier prend la priorité sur la souris
+                    }
+                    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                        this.keys.right = true;
+                        this.elf.targetX = null;
+                    }
+                    if ((e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') && this.state === 'PLAYING') {
+                        e.preventDefault();
+                        this.fireSnowballAt(this.crosshair.x, this.crosshair.y);
+                    }
+                });
+
+                window.addEventListener('keyup', (e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                        this.keys.left = false;
+                    }
+                    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                        this.keys.right = false;
+                    }
+                });
+
+                // Boutons de contrôle tactile mobile
+                const bindTouchHold = (btnId, keyName) => {
+                    const btn = document.getElementById(btnId);
+                    if (!btn) return;
+                    btn.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        this.keys[keyName] = true;
+                        this.elf.targetX = null;
+                    }, { passive: false });
+                    btn.addEventListener('touchend', (e) => {
+                        e.preventDefault();
+                        this.keys[keyName] = false;
+                    });
+                    btn.addEventListener('mousedown', () => {
+                        this.keys[keyName] = true;
+                        this.elf.targetX = null;
+                    });
+                    btn.addEventListener('mouseup', () => {
+                        this.keys[keyName] = false;
+                    });
+                    btn.addEventListener('mouseleave', () => {
+                        this.keys[keyName] = false;
+                    });
+                };
+
+                bindTouchHold('touchLeft', 'left');
+                bindTouchHold('touchRight', 'right');
+
+                const touchFireBtn = document.getElementById('touchFire');
+                if (touchFireBtn) {
+                    touchFireBtn.addEventListener('click', () => {
+                        if (this.state === 'PLAYING') {
+                            this.fireSnowballAt(this.crosshair.x, this.crosshair.y);
+                        }
+                    });
+                }
+
+                // Boutons HUD et écrans
+                document.getElementById('btnStartGame').addEventListener('click', () => {
+                    this.sound.init();
+                    this.startNewGame(this.selectedStartLevel);
+                });
+
+                document.getElementById('btnPlayAgain').addEventListener('click', () => {
+                    this.sound.init();
+                    this.startNewGame(this.selectedStartLevel);
+                });
+
+                document.getElementById('btnBackToStart').addEventListener('click', () => {
+                    this.returnToStartMenu();
+                });
+
+                document.getElementById('btnGameOverHome').addEventListener('click', () => {
+                    this.returnToStartMenu();
+                });
+
+                document.getElementById('btnToggleSound').addEventListener('click', () => {
+                    const muted = this.sound.toggleMute();
+                    document.getElementById('soundIcon').textContent = muted ? '🔇' : '🔊';
+                });
+            }
+
+            // ========================================================================
+            // GESTION DES ÉTATS DE JEU
+            // ========================================================================
+            startNewGame(startLevel) {
+                this.currentLevel = startLevel;
+                this.score = 0;
+                this.lives = this.maxLives;
+                this.giftsSolved = 0;
+
+                this.gifts = [];
+                this.projectiles = [];
+                this.particles = [];
+                this.floatingTexts = [];
+
+                this.elf.x = this.width / 2;
+                this.elf.y = this.height - 64;
+                this.elf.targetX = null;
+                this.elf.invulnTimer = 0;
+
+                this.crosshair.x = this.width / 2;
+                this.crosshair.y = this.height * 0.42;
+
+                this.state = 'PLAYING';
+                this.canvas.classList.add('playing-mode');
+                document.getElementById('startScreen').classList.add('hidden');
+                document.getElementById('gameOverScreen').classList.add('hidden');
+
+                // Choisir le premier nombre cible et faire apparaître une première vague
+                this.pickNewTargetNumber();
+                this.spawnTimer = 0.2;
+
+                this.updateHUD();
+                this.sound.playTone(523.25, 'square', 0.12, 0, 0.15);
+                this.sound.playTone(783.99, 'square', 0.18, 0.1, 0.15);
+            }
+
+            returnToStartMenu() {
+                this.state = 'MENU';
+                this.canvas.classList.remove('playing-mode');
+                this.gifts = [];
+                this.projectiles = [];
+                this.particles = [];
+                this.floatingTexts = [];
+
+                document.getElementById('gameOverScreen').classList.add('hidden');
+                document.getElementById('startScreen').classList.remove('hidden');
+                this.updateHUD();
+            }
+
+            triggerGameOver() {
+                this.state = 'GAMEOVER';
+                this.canvas.classList.remove('playing-mode');
+                this.sound.playGameOver();
+
+                if (this.score > this.highScore) {
+                    this.highScore = this.score;
+                    localStorage.setItem('atelierMathsHighScore', String(this.highScore));
+                }
+
+                const lvlObj = LEVELS[this.currentLevel - 1] || LEVELS[0];
+                document.getElementById('finalScore').textContent = this.score;
+                document.getElementById('finalHighScore').textContent = this.highScore;
+                document.getElementById('finalLevel').textContent = `Niveau ${lvlObj.id} (${lvlObj.name})`;
+                document.getElementById('finalHits').textContent = this.giftsSolved;
+                document.getElementById('gameOverScreen').classList.remove('hidden');
+                this.updateHUD();
+            }
+
+            updateHUD() {
+                const lvlObj = LEVELS[this.currentLevel - 1] || LEVELS[0];
+                document.getElementById('hudLevelLabel').textContent = `Niveau ${lvlObj.id} : ${lvlObj.name}`;
+                document.getElementById('hudScore').textContent = this.score;
+                document.getElementById('hudHighScore').textContent = this.highScore;
+                document.getElementById('targetNumberDisplay').textContent = this.targetNumber;
+
+                let heartsStr = '';
+                for (let i = 0; i < this.maxLives; i++) {
+                    heartsStr += i < this.lives ? '❤️' : '🖤';
+                }
+                document.getElementById('hudLives').textContent = heartsStr;
+            }
+
+            // ========================================================================
+            // LOGIQUE DES NOMBRES CIBLES, CADEAUX & TIRS
+            // ========================================================================
+            pickNewTargetNumber() {
+                const previousTarget = this.targetNumber;
+                let problem = MathProblemGenerator.generateForLevel(this.currentLevel);
+
+                // Éviter de retomber exactement sur le même nombre cible deux fois de suite
+                for (let i = 0; i < 10 && problem.answer === previousTarget; i++) {
+                    problem = MathProblemGenerator.generateForLevel(this.currentLevel);
+                }
+
+                this.targetNumber = problem.answer;
+                document.getElementById('targetNumberDisplay').textContent = this.targetNumber;
+
+                // Vérifier s'il existe déjà un cadeau correspondant à cette nouvelle cible
+                const hasMatching = this.gifts.some((g) => g.answer === this.targetNumber);
+                if (!hasMatching) {
+                    this.spawnGift(true);
+                }
+            }
+
+            getCurrentFallSpeed() {
+                const lvlObj = LEVELS[this.currentLevel - 1] || LEVELS[0];
+                // Plus le score augmente, plus les cadeaux tombent vite !
+                const scoreSpeedBonus = Math.min(130, Math.floor(this.score / 100) * 5.5);
+                return lvlObj.baseSpeed + scoreSpeedBonus;
+            }
+
+            spawnGift(forceTarget = false) {
+                const hasTargetOnScreen = this.gifts.some((g) => g.answer === this.targetNumber);
+                const shouldBeTarget = forceTarget || !hasTargetOnScreen || Math.random() < 0.42;
+
+                const mathData = shouldBeTarget
+                    ? MathProblemGenerator.generateMatchingTarget(this.currentLevel, this.targetNumber)
+                    : MathProblemGenerator.generateDistractor(this.currentLevel, this.targetNumber);
+
+                const boxWidth = Math.max(96, mathData.text.length * 14 + 34);
+                const boxHeight = 62;
+                const margin = boxWidth / 2 + 24;
+
+                // Trouver une position X qui ne chevauche pas trop un cadeau récent en haut
+                let spawnX = margin + Math.random() * Math.max(40, this.width - margin * 2);
+                for (let attempt = 0; attempt < 12; attempt++) {
+                    const candidateX = margin + Math.random() * Math.max(40, this.width - margin * 2);
+                    const tooClose = this.gifts.some((g) => g.y < 130 && Math.abs(g.x - candidateX) < boxWidth + 16);
+                    if (!tooClose) {
+                        spawnX = candidateX;
+                        break;
+                    }
+                }
+
+                const theme = GIFT_THEMES[Math.floor(Math.random() * GIFT_THEMES.length)];
+                const baseSpeed = this.getCurrentFallSpeed();
+
+                this.gifts.push({
+                    x: spawnX,
+                    y: -boxHeight,
+                    width: boxWidth,
+                    height: boxHeight,
+                    text: mathData.text,
+                    answer: mathData.answer,
+                    speed: baseSpeed * (0.92 + Math.random() * 0.18),
+                    theme,
+                    wobblePhase: Math.random() * Math.PI * 2
+                });
+            }
+
+            /**
+             * Le lutin lance une boule de neige magique vers la position (tx, ty).
+             * Si le viseur est sur un cadeau, la balle verrouille ce cadeau pour le faire exploser !
+             */
+            fireSnowballAt(tx, ty) {
+                const now = performance.now();
+                if (now - this.lastThrowTimestamp < 90) return;
+                this.lastThrowTimestamp = now;
+
+                this.sound.playThrow();
+                this.elf.throwAnim = 0.25;
+
+                // Vérifier si un cadeau se trouve sous la cible (hitbox généreuse pour une jouabilité fluide)
+                let lockedGift = null;
+                for (let i = this.gifts.length - 1; i >= 0; i--) {
+                    const g = this.gifts[i];
+                    if (this.isPointInGift(tx, ty, g, 12)) {
+                        lockedGift = g;
+                        break;
+                    }
+                }
+
+                const startX = this.elf.x + (this.elf.facing * 18);
+                const startY = this.elf.y - 30;
+                const dx = tx - startX;
+                const dy = ty - startY;
+                const dist = Math.hypot(dx, dy) || 1;
+                const speed = 960;
+
+                this.projectiles.push({
+                    x: startX,
+                    y: startY,
+                    vx: (dx / dist) * speed,
+                    vy: (dy / dist) * speed,
+                    speed,
+                    targetX: tx,
+                    targetY: ty,
+                    lockedGift,
+                    radius: 11,
+                    trail: []
+                });
+            }
+
+            isPointInGift(px, py, gift, padding = 0) {
+                return (
+                    px >= gift.x - gift.width / 2 - padding &&
+                    px <= gift.x + gift.width / 2 + padding &&
+                    py >= gift.y - gift.height / 2 - padding &&
+                    py <= gift.y + gift.height / 2 + padding
+                );
+            }
+
+            handleGiftHit(gift) {
+                const idx = this.gifts.indexOf(gift);
+                if (idx === -1) return;
+                this.gifts.splice(idx, 1);
+
+                const isCorrect = (gift.answer === this.targetNumber);
+
+                if (isCorrect) {
+                    // BONNE RÉPONSE : +100 points et changement de nombre cible !
+                    this.score += 100;
+                    this.giftsSolved += 1;
+                    if (this.score > this.highScore) {
+                        this.highScore = this.score;
+                        localStorage.setItem('atelierMathsHighScore', String(this.highScore));
+                    }
+
+                    this.sound.playSuccess();
+                    this.createExplosion(gift.x, gift.y, '#facc15', '#34d399', 26);
+                    this.addFloatingText(gift.x, gift.y - 10, '+100 !', '#fde047', 24);
+
+                    // Progression automatique tous les 500 points (jusqu'au niveau 10)
+                    const calculatedLevel = Math.min(10, this.selectedStartLevel + Math.floor(this.score / 500));
+                    if (calculatedLevel > this.currentLevel) {
+                        this.currentLevel = calculatedLevel;
+                        this.sound.playLevelUp();
+                        this.addFloatingText(this.width / 2, this.height * 0.32, `NIVEAU ${this.currentLevel} !`, '#38bdf8', 28);
+                    }
+
+                    // Changer immédiatement le nombre cible
+                    this.pickNewTargetNumber();
+                    this.updateHUD();
+                } else {
+                    // MAUVAIS CADEAU : perte d'une vie
+                    this.lives = Math.max(0, this.lives - 1);
+                    this.sound.playError();
+                    this.screenShake = 0.28;
+                    this.elf.invulnTimer = 0.8;
+                    this.createExplosion(gift.x, gift.y, '#ef4444', '#fb923c', 22);
+                    this.addFloatingText(gift.x, gift.y - 10, `${gift.text} = ${gift.answer} ❌ (-1 VIE)`, '#f87171', 19);
+                    this.updateHUD();
+
+                    if (this.lives <= 0) {
+                        this.triggerGameOver();
+                    }
+                }
+            }
+
+            createExplosion(x, y, primaryColor, secondaryColor, count = 20) {
+                for (let i = 0; i < count; i++) {
+                    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+                    const speed = 70 + Math.random() * 230;
+                    this.particles.push({
+                        x,
+                        y,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed - 40,
+                        size: 4 + Math.random() * 6,
+                        color: i % 2 === 0 ? primaryColor : secondaryColor,
+                        life: 0.45 + Math.random() * 0.35,
+                        maxLife: 0.8
+                    });
+                }
+            }
+
+            addFloatingText(x, y, text, color, size = 20) {
+                this.floatingTexts.push({
+                    x,
+                    y,
+                    text,
+                    color,
+                    size,
+                    life: 1.15,
+                    maxLife: 1.15
+                });
+            }
+
+            // ========================================================================
+            // MISE À JOUR DE LA SIMULATION (UPDATE)
+            // ========================================================================
+            update(dt) {
+                // Animation continue du décor (flocons & guirlandes)
+                this.lightBlinkTimer += dt;
+                this.crosshair.pulse += dt * 6;
+
+                for (const flake of this.snowflakes) {
+                    flake.y += flake.speed * dt;
+                    flake.x += Math.sin(this.lightBlinkTimer * 1.5 + flake.drift) * 12 * dt;
+                    if (flake.y > this.height) {
+                        flake.y = -5;
+                        flake.x = Math.random() * this.width;
+                    }
+                }
+
+                if (this.screenShake > 0) {
+                    this.screenShake = Math.max(0, this.screenShake - dt);
+                }
+
+                // Particules et textes flottants
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.x += p.vx * dt;
+                    p.y += p.vy * dt;
+                    p.vy += 320 * dt; // Gravité légère
+                    p.life -= dt;
+                    if (p.life <= 0) this.particles.splice(i, 1);
+                }
+
+                for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = this.floatingTexts[i];
+                    ft.y -= 48 * dt;
+                    ft.life -= dt;
+                    if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+                }
+
+                if (this.state !== 'PLAYING') return;
+
+                // 1. Déplacement du lutin (clavier ou souris)
+                const minX = 44;
+                const maxX = this.width - 44;
+                let moveDir = 0;
+
+                if (this.keys.left) moveDir -= 1;
+                if (this.keys.right) moveDir += 1;
+
+                if (moveDir !== 0) {
+                    this.elf.x += moveDir * this.elf.speed * dt;
+                    this.elf.facing = moveDir;
+                    this.elf.walkAnim += dt * 14;
+                    this.conveyorOffset = (this.conveyorOffset + moveDir * 120 * dt) % 40;
+                } else if (this.elf.targetX !== null) {
+                    const diff = this.elf.targetX - this.elf.x;
+                    if (Math.abs(diff) > 3) {
+                        const step = Math.sign(diff) * Math.min(Math.abs(diff), this.elf.speed * 1.35 * dt);
+                        this.elf.x += step;
+                        this.elf.facing = Math.sign(diff);
+                        this.elf.walkAnim += dt * 14;
+                        this.conveyorOffset = (this.conveyorOffset + step * 0.5) % 40;
+                    }
+                }
+
+                this.elf.x = Math.max(minX, Math.min(maxX, this.elf.x));
+                if (this.elf.throwAnim > 0) this.elf.throwAnim = Math.max(0, this.elf.throwAnim - dt);
+                if (this.elf.invulnTimer > 0) this.elf.invulnTimer = Math.max(0, this.elf.invulnTimer - dt);
+
+                // 2. Apparition régulière des cadeaux
+                const lvlObj = LEVELS[this.currentLevel - 1] || LEVELS[0];
+                const dynamicInterval = Math.max(0.95, lvlObj.spawnInterval - Math.floor(this.score / 200) * 0.08);
+                this.spawnTimer -= dt;
+                if (this.spawnTimer <= 0 && this.gifts.length < 7) {
+                    this.spawnGift(false);
+                    this.spawnTimer = dynamicInterval;
+                }
+
+                // 3. Mise à jour des cadeaux qui tombent
+                for (let i = this.gifts.length - 1; i >= 0; i--) {
+                    const g = this.gifts[i];
+                    g.y += g.speed * dt;
+                    g.wobblePhase += dt * 3;
+
+                    // Le lutin passe librement au travers des cadeaux : seule la boule lancée peut les atteindre !
+                    if (g.y - g.height / 2 > this.height + 10) {
+                        const wasTarget = (g.answer === this.targetNumber);
+                        this.gifts.splice(i, 1);
+                        if (wasTarget) {
+                            const stillHasTarget = this.gifts.some((item) => item.answer === this.targetNumber);
+                            if (!stillHasTarget) {
+                                this.spawnGift(true);
+                            }
+                        }
+                    }
+                }
+
+                // 4. Mise à jour des balles lancées par le lutin
+                for (let i = this.projectiles.length - 1; i >= 0; i--) {
+                    const proj = this.projectiles[i];
+                    proj.trail.push({ x: proj.x, y: proj.y });
+                    if (proj.trail.length > 7) proj.trail.shift();
+
+                    // Si la balle a verrouillé un cadeau visé par le viseur, suivre sa position
+                    if (proj.lockedGift && this.gifts.includes(proj.lockedGift)) {
+                        const dx = proj.lockedGift.x - proj.x;
+                        const dy = proj.lockedGift.y - proj.y;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist < 26) {
+                            this.projectiles.splice(i, 1);
+                            this.handleGiftHit(proj.lockedGift);
+                            continue;
+                        }
+                        proj.vx = (dx / dist) * proj.speed;
+                        proj.vy = (dy / dist) * proj.speed;
+                        proj.x += proj.vx * dt;
+                        proj.y += proj.vy * dt;
+                    } else {
+                        proj.x += proj.vx * dt;
+                        proj.y += proj.vy * dt;
+
+                        // Vérifier collision sur la trajectoire avec un cadeau
+                        let hitAny = false;
+                        for (let j = this.gifts.length - 1; j >= 0; j--) {
+                            const g = this.gifts[j];
+                            if (this.isPointInGift(proj.x, proj.y, g, 6)) {
+                                this.projectiles.splice(i, 1);
+                                this.handleGiftHit(g);
+                                hitAny = true;
+                                break;
+                            }
+                        }
+                        if (hitAny) continue;
+
+                        // Dissiper la balle si elle atteint la zone visée sans cadeau ou sort de l'écran
+                        const distToAim = Math.hypot(proj.targetX - proj.x, proj.targetY - proj.y);
+                        if (distToAim < 18 || proj.x < -20 || proj.x > this.width + 20 || proj.y < -20 || proj.y > this.height + 20) {
+                            this.createExplosion(proj.x, proj.y, '#e0f2fe', '#7dd3fc', 8);
+                            this.projectiles.splice(i, 1);
+                        }
+                    }
+                }
+
+                // 5. Détecter si la cible survole actuellement un cadeau
+                this.crosshair.hoveredGift = null;
+                for (let i = this.gifts.length - 1; i >= 0; i--) {
+                    if (this.isPointInGift(this.crosshair.x, this.crosshair.y, this.gifts[i], 12)) {
+                        this.crosshair.hoveredGift = this.gifts[i];
+                        break;
+                    }
+                }
+            }
+
+            // ========================================================================
+            // RENDU GRAPHIQUE RÉTRO DE L'ATELIER DU PÈRE NOËL (DRAW)
+            // ========================================================================
+            draw() {
+                const ctx = this.ctx;
+                ctx.save();
+
+                // Effet de tremblement en cas d'erreur
+                if (this.screenShake > 0) {
+                    const mag = this.screenShake * 24;
+                    ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+                }
+
+                this.drawWorkshopBackground(ctx);
+                this.drawGifts(ctx);
+                this.drawProjectiles(ctx);
+                this.drawElf(ctx);
+                this.drawParticles(ctx);
+                this.drawFloatingTexts(ctx);
+
+                if (this.state === 'PLAYING') {
+                    this.drawAimLineAndCrosshair(ctx);
+                }
+
+                ctx.restore();
+            }
+
+            drawWorkshopBackground(ctx) {
+                // 1. Mur principal chaleureux de l'atelier (lambris bois rouge/brun)
+                const wallGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+                wallGrad.addColorStop(0, '#2c1810');
+                wallGrad.addColorStop(0.55, '#432317');
+                wallGrad.addColorStop(1, '#26140d');
+                ctx.fillStyle = wallGrad;
+                ctx.fillRect(0, 0, this.width, this.height);
+
+                // Planches verticales en bois
+                ctx.strokeStyle = 'rgba(15, 7, 4, 0.45)';
+                ctx.lineWidth = 2;
+                for (let x = 0; x < this.width; x += 64) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, this.height);
+                    ctx.stroke();
+                }
+
+                // 2. Fenêtres donnant sur la nuit enneigée du Pôle Nord
+                const winWidth = Math.min(170, this.width * 0.22);
+                const winHeight = 145;
+                const winY = 48;
+                const windowPositions = [this.width * 0.16 - winWidth / 2, this.width * 0.84 - winWidth / 2];
+
+                windowPositions.forEach((wx) => {
+                    if (wx < 10 || wx + winWidth > this.width - 10) return;
+
+                    // Ciel étoilé nocturne
+                    ctx.fillStyle = '#0c1938';
+                    ctx.fillRect(wx, winY, winWidth, winHeight);
+
+                    // Lune & étoiles
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(wx + winWidth * 0.72, winY + 34, 14, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Sapins enneigés au loin
+                    ctx.fillStyle = '#14532d';
+                    ctx.beginPath();
+                    ctx.moveTo(wx + 28, winY + winHeight - 16);
+                    ctx.lineTo(wx + 48, winY + 68);
+                    ctx.lineTo(wx + 68, winY + winHeight - 16);
+                    ctx.fill();
+
+                    // Colline de neige en bas de la fenêtre
+                    ctx.fillStyle = '#f1f5f9';
+                    ctx.fillRect(wx, winY + winHeight - 20, winWidth, 20);
+
+                    // Cadre en bois de la fenêtre + croisillons
+                    ctx.strokeStyle = '#78350f';
+                    ctx.lineWidth = 7;
+                    ctx.strokeRect(wx, winY, winWidth, winHeight);
+
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.moveTo(wx + winWidth / 2, winY);
+                    ctx.lineTo(wx + winWidth / 2, winY + winHeight);
+                    ctx.moveTo(wx, winY + winHeight / 2);
+                    ctx.lineTo(wx + winWidth, winY + winHeight / 2);
+                    ctx.stroke();
+                });
+
+                // 3. Étagères de jouets au centre de l'atelier
+                const shelfW = Math.min(280, this.width * 0.34);
+                const shelfX = this.width / 2 - shelfW / 2;
+                const shelfY1 = 96;
+                const shelfY2 = 172;
+
+                ctx.fillStyle = '#78350f';
+                ctx.fillRect(shelfX, shelfY1, shelfW, 10);
+                ctx.fillRect(shelfX, shelfY2, shelfW, 10);
+
+                // Petits jouets décoratifs pixelisés sur les étagères
+                // Cube alphabet
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(shelfX + 24, shelfY1 - 24, 24, 24);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(shelfX + 54, shelfY1 - 20, 20, 20);
+                // Petit train
+                ctx.fillStyle = '#2563eb';
+                ctx.fillRect(shelfX + shelfW - 78, shelfY1 - 22, 34, 18);
+                ctx.fillStyle = '#16a34a';
+                ctx.fillRect(shelfX + shelfW - 40, shelfY1 - 28, 22, 24);
+                // Cannes à sucre & paquets sur 2e étagère
+                ctx.fillStyle = '#a855f7';
+                ctx.fillRect(shelfX + 34, shelfY2 - 22, 26, 22);
+                ctx.fillStyle = '#10b981';
+                ctx.fillRect(shelfX + shelfW - 64, shelfY2 - 26, 28, 26);
+
+                // 4. Guirlande lumineuse multicolore en haut de l'écran
+                const bulbColors = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#f472b6'];
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(0, 14);
+                for (let x = 0; x <= this.width; x += 40) {
+                    const sag = Math.sin((x / this.width) * Math.PI * 4) * 10 + 16;
+                    ctx.lineTo(x, sag);
+                }
+                ctx.stroke();
+
+                const blinkPhase = Math.floor(this.lightBlinkTimer * 3);
+                let bulbIdx = 0;
+                for (let x = 22; x < this.width - 15; x += 44) {
+                    const y = Math.sin((x / this.width) * Math.PI * 4) * 10 + 21;
+                    const color = bulbColors[(bulbIdx + blinkPhase) % bulbColors.length];
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    bulbIdx++;
+                }
+
+                // 5. Légers flocons magiques flottants dans l'atelier
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+                for (const flake of this.snowflakes) {
+                    ctx.beginPath();
+                    ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 6. Tapis roulant / Sol en bois de l'atelier en bas
+                const floorY = this.height - 32;
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(0, floorY, this.width, 32);
+
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillRect(0, floorY, this.width, 4);
+
+                // Rouleaux animés du tapis roulant
+                ctx.fillStyle = '#64748b';
+                for (let x = -40 + this.conveyorOffset; x < this.width + 40; x += 40) {
+                    ctx.beginPath();
+                    ctx.arc(x, floorY + 16, 7, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            drawGifts(ctx) {
+                for (const g of this.gifts) {
+                    const isHovered = (this.crosshair.hoveredGift === g);
+                    const wobble = Math.sin(g.wobblePhase) * 0.045;
+
+                    ctx.save();
+                    ctx.translate(g.x, g.y);
+                    ctx.rotate(wobble);
+
+                    const w = g.width;
+                    const h = g.height;
+
+                    // Halo lumineux si la cible est positionnée sur ce cadeau
+                    if (isHovered) {
+                        ctx.strokeStyle = '#fde047';
+                        ctx.lineWidth = 4;
+                        ctx.strokeRect(-w / 2 - 5, -h / 2 - 5, w + 10, h + 10);
+                    }
+
+                    // Ombre portée
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.fillRect(-w / 2 + 4, -h / 2 + 6, w, h);
+
+                    // Boîte du cadeau
+                    ctx.fillStyle = g.theme.box;
+                    ctx.fillRect(-w / 2, -h / 2, w, h);
+
+                    // Bordure et relief de la boîte
+                    ctx.strokeStyle = g.theme.boxDark;
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(-w / 2, -h / 2, w, h);
+
+                    // Rubans vertical et horizontal
+                    ctx.fillStyle = g.theme.ribbon;
+                    ctx.fillRect(-7, -h / 2, 14, h);
+                    ctx.fillRect(-w / 2, -6, w, 12);
+
+                    // Nœud papillon sur le dessus du cadeau
+                    ctx.beginPath();
+                    ctx.ellipse(-10, -h / 2 - 5, 10, 6, -0.35, 0, Math.PI * 2);
+                    ctx.ellipse(10, -h / 2 - 5, 10, 6, 0.35, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = g.theme.ribbonDark;
+                    ctx.beginPath();
+                    ctx.arc(0, -h / 2 - 4, 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Étiquette blanche bien lisible portant l'opération mathématique
+                    const tagW = w - 14;
+                    const tagH = 30;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.roundRect(-tagW / 2, -tagH / 2, tagW, tagH, 7);
+                    ctx.fill();
+                    ctx.strokeStyle = '#1e293b';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    // Texte de l'opération mathématique
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = '700 18px "Fredoka", sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(g.text, 0, 1);
+
+                    ctx.restore();
+                }
+            }
+
+            drawElf(ctx) {
+                const elf = this.elf;
+                // Clignotement léger après une erreur
+                if (elf.invulnTimer > 0 && Math.floor(elf.invulnTimer * 16) % 2 === 0) {
+                    ctx.globalAlpha = 0.55;
+                }
+
+                const bob = Math.abs(Math.sin(elf.walkAnim)) * 4;
+                ctx.save();
+                ctx.translate(elf.x, elf.y - bob);
+
+                // Ombre au sol
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                ctx.beginPath();
+                ctx.ellipse(0, 32 + bob, 26, 7, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Bottes pointues de lutin
+                const legSwing = Math.sin(elf.walkAnim) * 6;
+                ctx.fillStyle = '#15803d';
+                ctx.fillRect(-16 + legSwing, 14, 12, 16);
+                ctx.fillRect(4 - legSwing, 14, 12, 16);
+                // Pointe des bottes
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(-16 + legSwing, 28, 5, 0, Math.PI * 2);
+                ctx.arc(16 - legSwing, 28, 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Tunique verte de lutin
+                ctx.fillStyle = '#16a34a';
+                ctx.beginPath();
+                ctx.roundRect(-20, -16, 40, 34, 8);
+                ctx.fill();
+                ctx.strokeStyle = '#14532d';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                // Col dentelé rouge
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.moveTo(-18, -16);
+                ctx.lineTo(-9, -6);
+                ctx.lineTo(0, -14);
+                ctx.lineTo(9, -6);
+                ctx.lineTo(18, -16);
+                ctx.closePath();
+                ctx.fill();
+
+                // Ceinture noire et boucle dorée
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-20, 4, 40, 7);
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(-7, 2, 14, 11);
+
+                // Bras et boule de neige prête à lancer
+                const throwOffset = elf.throwAnim > 0 ? -12 : 0;
+                ctx.fillStyle = '#16a34a';
+                ctx.beginPath();
+                ctx.arc(-22, -4, 7, 0, Math.PI * 2);
+                ctx.arc(22, -6 + throwOffset, 7, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Boule magique dans la main droite du lutin
+                ctx.fillStyle = '#e0f2fe';
+                ctx.beginPath();
+                ctx.arc(25, -14 + throwOffset, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Tête du lutin
+                ctx.fillStyle = '#fed7aa';
+                ctx.beginPath();
+                ctx.arc(0, -30, 17, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Oreilles pointues de lutin
+                ctx.beginPath();
+                ctx.moveTo(-16, -32);
+                ctx.lineTo(-25, -36);
+                ctx.lineTo(-16, -25);
+                ctx.moveTo(16, -32);
+                ctx.lineTo(25, -36);
+                ctx.lineTo(16, -25);
+                ctx.fill();
+
+                // Yeux expressifs et sourire
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(-6, -31, 2.5, 0, Math.PI * 2);
+                ctx.arc(6, -31, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#9a3412';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, -26, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+                ctx.stroke();
+
+                // Grand bonnet pointu de lutin avec pompon doré
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.moveTo(-19, -41);
+                ctx.lineTo(4, -72);
+                ctx.lineTo(19, -41);
+                ctx.closePath();
+                ctx.fill();
+
+                // Bordure blanche du bonnet
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.roundRect(-20, -45, 40, 8, 4);
+                ctx.fill();
+
+                // Pompon jaune
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(5, -74, 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+                ctx.globalAlpha = 1;
+            }
+
+            drawProjectiles(ctx) {
+                for (const proj of this.projectiles) {
+                    // Traînée magique
+                    for (let i = 0; i < proj.trail.length; i++) {
+                        const pt = proj.trail[i];
+                        const alpha = (i + 1) / proj.trail.length * 0.55;
+                        const r = proj.radius * ((i + 1) / proj.trail.length);
+                        ctx.fillStyle = `rgba(125, 211, 252, ${alpha})`;
+                        ctx.beginPath();
+                        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    // Boule de neige magique lumineuse
+                    ctx.save();
+                    ctx.shadowColor = '#38bdf8';
+                    ctx.shadowBlur = 14;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(proj.x, proj.y, proj.radius, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            drawAimLineAndCrosshair(ctx) {
+                const cx = this.crosshair.x;
+                const cy = this.crosshair.y;
+                const isLocked = Boolean(this.crosshair.hoveredGift);
+                const radius = (isLocked ? 24 : 20) + Math.sin(this.crosshair.pulse) * 2;
+                const color = isLocked ? '#fde047' : '#38bdf8';
+
+                // Ligne pointillée discrète entre le lutin et la cible
+                ctx.save();
+                ctx.strokeStyle = isLocked ? 'rgba(253, 224, 71, 0.35)' : 'rgba(56, 189, 248, 0.22)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([6, 6]);
+                ctx.beginPath();
+                ctx.moveTo(this.elf.x + this.elf.facing * 18, this.elf.y - 30);
+                ctx.lineTo(cx, cy);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Viseur circulaire rétro
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // Croix centrale du viseur
+                const crossLen = radius + 7;
+                ctx.beginPath();
+                ctx.moveTo(cx - crossLen, cy);
+                ctx.lineTo(cx - 7, cy);
+                ctx.moveTo(cx + 7, cy);
+                ctx.lineTo(cx + crossLen, cy);
+                ctx.moveTo(cx, cy - crossLen);
+                ctx.lineTo(cx, cy - 7);
+                ctx.moveTo(cx, cy + 7);
+                ctx.lineTo(cx, cy + crossLen);
+                ctx.stroke();
+
+                // Point central
+                ctx.fillStyle = isLocked ? '#ef4444' : '#ffffff';
+                ctx.beginPath();
+                ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            drawParticles(ctx) {
+                for (const p of this.particles) {
+                    const alpha = Math.max(0, p.life / p.maxLife);
+                    ctx.globalAlpha = alpha;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+                }
+                ctx.globalAlpha = 1;
+            }
+
+            drawFloatingTexts(ctx) {
+                for (const ft of this.floatingTexts) {
+                    const alpha = Math.max(0, Math.min(1, ft.life / (ft.maxLife * 0.7)));
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.font = `700 ${ft.size}px "Fredoka", sans-serif`;
+                    ctx.textAlign = 'center';
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = 4;
+                    ctx.strokeText(ft.text, ft.x, ft.y);
+                    ctx.fillStyle = ft.color;
+                    ctx.fillText(ft.text, ft.x, ft.y);
+                    ctx.restore();
+                }
+            }
+
+            // ========================================================================
+            // BOUCLE PRINCIPALE
+            // ========================================================================
+            loop(timestamp) {
+                const dt = Math.min(0.05, Math.max(0.001, (timestamp - this.lastTime) / 1000));
+                this.lastTime = timestamp;
+
+                this.update(dt);
+                this.draw();
+
+                requestAnimationFrame((t) => this.loop(t));
+            }
+        }
+
+        // Démarrage sécurisé une fois la page chargée
+        window.addEventListener('load', () => {
+            try {
+                window.game = new SantasMathWorkshopGame();
+            } catch (err) {
+                console.error("Erreur d'initialisation du jeu :", err);
+            }
+        });
+    </script>
+</body>
+</html>
